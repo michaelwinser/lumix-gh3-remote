@@ -7,6 +7,7 @@ import (
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,7 +28,12 @@ type Stream struct {
 	seq    uint64
 	last   time.Time
 	closed bool
+	paused atomic.Bool
 }
+
+// SetPaused stops (or resumes) the requests that keep the live view going.
+// Pause it while the camera is known to be away, so it is not polled.
+func (s *Stream) SetPaused(p bool) { s.paused.Store(p) }
 
 // NewStream prepares a live view receiver on the given local UDP port
 // (0 means DefaultStreamPort).
@@ -92,13 +98,15 @@ func (s *Stream) keepAlive(ctx context.Context) {
 		s.mu.Lock()
 		stale := time.Since(s.last) > 3*time.Second
 		s.mu.Unlock()
-		rctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		if stale {
-			s.c.Raw(rctx, P{"mode", "startstream"}, P{"value", strconv.Itoa(s.port)})
-		} else {
-			s.c.Raw(rctx, P{"mode", "getstate"})
+		if !s.paused.Load() {
+			rctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			if stale {
+				s.c.Raw(rctx, P{"mode", "startstream"}, P{"value", strconv.Itoa(s.port)})
+			} else {
+				s.c.Raw(rctx, P{"mode", "getstate"})
+			}
+			cancel()
 		}
-		cancel()
 		select {
 		case <-ctx.Done():
 			return

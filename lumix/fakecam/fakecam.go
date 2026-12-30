@@ -41,14 +41,23 @@ type Camera struct {
 }
 
 // Start launches the simulated camera on a loopback port.
-func Start() *Camera {
+func Start() *Camera { return StartAt("127.0.0.1:0") }
+
+// StartAt launches the simulated camera on a given address.
+func StartAt(addr string) *Camera {
 	c := &Camera{settings: map[string]string{
 		"shtrspeed": "2048/256", "focal": "1280/256", "iso": "auto", "exposure": "0",
 		"whitebalance": "auto", "focusmode": "afs", "afmode": "1area",
 		"drivemode": "burst", "drivemode.value2": "h", "pictsize": "12m",
 	}}
-	c.srv = httptest.NewServer(http.HandlerFunc(c.handle))
-	c.Host = c.srv.Listener.Addr().String()
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		panic(err)
+	}
+	c.srv = httptest.NewUnstartedServer(http.HandlerFunc(c.handle))
+	c.srv.Listener = ln
+	c.srv.Start()
+	c.Host = ln.Addr().String()
 	return c
 }
 

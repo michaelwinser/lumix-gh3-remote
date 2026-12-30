@@ -26,15 +26,36 @@ type server struct {
 	cam    *lumix.Client
 	stream *lumix.Stream
 
+	// How the connection is looked after; see connectLoop.
+	retryDelays []time.Duration // waits between attempts after a failure
+	healthEvery time.Duration   // how often a connected camera is checked
+	retryNow    chan struct{}   // the user asked to try again
+	lostNow     chan struct{}   // a request just found the camera gone
+
 	mu        sync.Mutex
 	connected bool
 	model     string
 	connErr   string
+	waiting   bool // an automatic retry is scheduled for nextTry
+	nextTry   time.Time
+	gaveUp    bool // automatic retries are over; waiting for the user
 	streamErr string
 }
 
+func newServer(cam *lumix.Client, streamPort int) *server {
+	s := &server{
+		cam: cam, stream: lumix.NewStream(cam, streamPort),
+		retryDelays: []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second, 20 * time.Second, 30 * time.Second},
+		healthEvery: 10 * time.Second,
+		retryNow:    make(chan struct{}, 1),
+		lostNow:     make(chan struct{}, 1),
+	}
+	s.stream.SetPaused(true) // nothing to stream from until the camera answers
+	return s
+}
+
 func serve(ctx context.Context, cam *lumix.Client, addr string, streamPort int, open bool) error {
-	s := &server{cam: cam, stream: lumix.NewStream(cam, streamPort)}
+	s := newServer(cam, streamPort)
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -97,33 +118,85 @@ func sameOrigin(next http.Handler) http.Handler {
 	})
 }
 
-// connectLoop keeps trying the handshake until the camera accepts, and again
-// whenever the connection is marked lost.
+// connectLoop owns the connection to the camera.
+//
+// While connected it checks on the camera now and then, so a camera that is
+// switched off is noticed even with no browser open. After a failure it
+// retries a handful of times with growing pauses, which covers a camera that
+// is just starting up or briefly out of range, and then stops: an absent
+// camera is not polled forever. A retry request (the button on the page)
+// starts the cycle again.
 func (s *server) connectLoop(ctx context.Context) {
+	attempt := 0
 	for ctx.Err() == nil {
 		s.mu.Lock()
-		ok := s.connected
+		connected := s.connected
 		s.mu.Unlock()
-		if !ok {
-			cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			model, err := s.cam.Connect(cctx)
-			cancel()
-			s.mu.Lock()
-			if err != nil {
-				s.connErr = err.Error()
-			} else {
-				s.connected, s.model, s.connErr = true, model, ""
-				log.Printf("connected to camera %s", model)
+
+		if connected {
+			attempt = 0
+			select {
+			case <-ctx.Done():
+			case <-s.lostNow:
+			case <-s.retryNow:
+			case <-time.After(s.healthEvery):
+				hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				_, err := s.cam.State(hctx)
+				cancel()
+				s.lost(err)
 			}
-			s.mu.Unlock()
+			continue
 		}
+
+		cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		model, err := s.cam.Connect(cctx)
+		cancel()
+		if err == nil {
+			s.mu.Lock()
+			s.connected, s.model, s.connErr, s.gaveUp, s.waiting = true, model, "", false, false
+			s.mu.Unlock()
+			s.stream.SetPaused(false)
+			log.Printf("connected to camera at %s", s.cam.Host)
+			continue
+		}
+
+		var wait <-chan time.Time
+		s.mu.Lock()
+		s.connErr = err.Error()
+		if attempt < len(s.retryDelays) {
+			d := s.retryDelays[attempt]
+			s.waiting, s.nextTry, s.gaveUp = true, time.Now().Add(d), false
+			wait = time.After(d)
+		} else {
+			if !s.gaveUp {
+				log.Printf("camera at %s not found; waiting for a retry request", s.cam.Host)
+			}
+			s.waiting, s.gaveUp = false, true
+		}
+		s.mu.Unlock()
+		attempt++
+
 		select {
 		case <-ctx.Done():
-		case <-time.After(3 * time.Second):
+		case <-wait: // nil, so never, once we have given up
+		case <-s.retryNow:
+			attempt = 0
 		}
+		s.mu.Lock()
+		s.waiting = false
+		s.mu.Unlock()
 	}
 }
 
+// retry asks connectLoop to try the camera now.
+func (s *server) retry() {
+	select {
+	case s.retryNow <- struct{}{}:
+	default:
+	}
+}
+
+// lost records that the camera stopped answering, if err says so.
 func (s *server) lost(err error) {
 	var ce *lumix.Error
 	refusedApp := errors.As(err, &ce) && ce.Result == "err_unsuitable_app"
@@ -131,8 +204,17 @@ func (s *server) lost(err error) {
 		return // the camera answered, or the error is ours; the link is fine
 	}
 	s.mu.Lock()
+	was := s.connected
 	s.connected, s.connErr = false, err.Error()
 	s.mu.Unlock()
+	if was {
+		log.Printf("lost the camera at %s: %v", s.cam.Host, err)
+		s.stream.SetPaused(true)
+		select {
+		case s.lostNow <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -149,7 +231,11 @@ func writeErr(w http.ResponseWriter, err error) {
 
 func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	out := map[string]any{"host": s.cam.Host, "connected": s.connected, "model": s.model, "error": s.connErr, "streamError": s.streamErr}
+	out := map[string]any{"host": s.cam.Host, "connected": s.connected, "model": s.model, "error": s.connErr,
+		"streamError": s.streamErr, "gaveUp": s.gaveUp}
+	if s.waiting {
+		out["retryIn"] = max(0, int(time.Until(s.nextTry).Round(time.Second)/time.Second))
+	}
 	connected := s.connected
 	s.mu.Unlock()
 	if connected {
@@ -208,6 +294,8 @@ func (s *server) action(w http.ResponseWriter, r *http.Request) {
 	var result any = "ok"
 	var err error
 	switch req.Do {
+	case "reconnect":
+		s.retry()
 	case "capture":
 		err = c.Capture(ctx)
 	case "capture_cancel":

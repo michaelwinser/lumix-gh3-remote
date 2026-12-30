@@ -26,6 +26,11 @@ be on your `PATH`. To build from a checkout instead:
 3. The first time, the camera asks on its screen whether to accept
    "lumixctl". Accept it.
 
+The web remote can be left running without a camera. It checks a connected
+camera every 10 seconds and notices when it goes away. A missing camera is
+tried six times over about a minute and then left alone; press "Retry now" on
+the page once the camera is on the network.
+
 ## Commands
 
     lumixctl state                      battery, mode, shots left, recording

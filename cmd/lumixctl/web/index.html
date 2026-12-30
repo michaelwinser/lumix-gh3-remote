@@ -13,6 +13,7 @@
   .dot { width:9px; height:9px; border-radius:50%; background:var(--red); }
   .dot.on { background:var(--ok); }
   #conn { color:var(--dim); }
+  #retry { padding:3px 10px; }
   #chips { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
   .chip { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:2px 10px; color:var(--dim); font-size:12px; }
   .chip b { color:var(--text); font-weight:500; }
@@ -45,6 +46,7 @@
   <span class="dot" id="dot"></span>
   <h1>Lumix Remote</h1>
   <span id="conn">connecting…</span>
+  <button id="retry" hidden>Retry now</button>
   <div id="chips"></div>
 </header>
 <main>
@@ -232,6 +234,7 @@ async function applySetting(type) {
   loadSettings(); // show what the camera now has, and what it now allows
 }
 $('refresh').addEventListener('click', loadSettings);
+$('retry').addEventListener('click', async () => { $('conn').textContent = 'Looking for the camera…'; await act({do:'reconnect'}); setTimeout(poll, 500); });
 
 // Presets
 async function loadPresets(select) {
@@ -270,10 +273,17 @@ let wasConnected = false;
 async function poll() {
   let st;
   try { st = await (await fetch('/api/status')).json(); }
-  catch { st = {connected:false, error:'lumixctl is not running'}; }
+  catch { st = {connected:false, down:true}; }
   $('dot').classList.toggle('on', !!st.connected);
-  $('conn').textContent = st.connected ? (st.model || 'camera') + ' at ' + st.host
-    : (st.error ? 'Not connected: ' + st.error : 'Connecting to ' + st.host + '…');
+  let msg;
+  if (st.down) msg = 'lumixctl is not running.';
+  else if (st.connected) msg = (st.model || 'Camera') + ' at ' + st.host;
+  else if (st.gaveUp) msg = 'No camera at ' + st.host + '. Not retrying.';
+  else if (st.retryIn !== undefined) msg = 'No camera at ' + st.host + '. Trying again in ' + st.retryIn + ' s.';
+  else msg = 'Looking for the camera at ' + st.host + '…';
+  $('conn').textContent = msg;
+  $('conn').title = st.connected ? '' : (st.error || '');
+  $('retry').hidden = !!st.connected || !!st.down;
   const chips = $('chips'); chips.replaceChildren();
   for (const [k, label] of Object.entries(chipNames)) {
     const v = st.state && st.state[k];
