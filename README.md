@@ -1,8 +1,9 @@
-# lumixctl
+# lumix-gh3-remote
 
-Remote control for Panasonic Lumix cameras over WiFi: shooting, video, focus,
+`lumixctl` is a remote control for Panasonic Lumix cameras over WiFi: shooting, video, focus,
 zoom, exposure settings, presets and live view, from the command line or from
-a local web page. One Go binary, standard library only.
+a local web page. One Go binary, standard library only. Developed and checked
+against a GH3; other WiFi Lumix bodies speak the same protocol.
 
     go build -o lumixctl .
     ./lumixctl                # web remote at http://127.0.0.1:8080
@@ -124,3 +125,7 @@ protocol knowledge comes from them and from questioning a GH3 directly
   request with a UUID.
 - [palmdalian/python_lumix_control](https://github.com/palmdalian/python_lumix_control).
   Source of the wider aperture table and the focus reply format.
+
+## License
+
+MIT; see [LICENSE](LICENSE).

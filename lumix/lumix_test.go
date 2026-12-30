@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"lumixctl/lumix"
-	"lumixctl/lumix/fakecam"
+	"github.com/michaelwinser/lumix-gh3-remote/lumix"
+	"github.com/michaelwinser/lumix-gh3-remote/lumix/fakecam"
 )
 
 // Values the original Control.html (tested on a GH3) sends.

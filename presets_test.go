@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"lumixctl/lumix"
-	"lumixctl/lumix/fakecam"
+	"github.com/michaelwinser/lumix-gh3-remote/lumix"
+	"github.com/michaelwinser/lumix-gh3-remote/lumix/fakecam"
 )
 
 func TestPresetRoundTrip(t *testing.T) {

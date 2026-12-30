@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"lumixctl/lumix"
+	"github.com/michaelwinser/lumix-gh3-remote/lumix"
 )
 
 // optionView is one selectable value as shown to the user.

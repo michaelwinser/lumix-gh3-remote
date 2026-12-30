@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"lumixctl/lumix"
+	"github.com/michaelwinser/lumix-gh3-remote/lumix"
 )
 
 //go:embed web/index.html

@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"lumixctl/lumix"
-	"lumixctl/lumix/fakecam"
+	"github.com/michaelwinser/lumix-gh3-remote/lumix"
+	"github.com/michaelwinser/lumix-gh3-remote/lumix/fakecam"
 )
 
 const usage = `lumixctl - remote control for Panasonic Lumix cameras over WiFi

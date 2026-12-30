@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"lumixctl/lumix"
+	"github.com/michaelwinser/lumix-gh3-remote/lumix"
 )
 
 // A preset is a JSON file mapping setting types to raw camera values:

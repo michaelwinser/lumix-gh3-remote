@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"lumixctl/lumix"
+	"github.com/michaelwinser/lumix-gh3-remote/lumix"
 )
 
 // probe questions the camera and reports what it supports. Without write it
