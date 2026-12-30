@@ -5,10 +5,16 @@ zoom, exposure settings, presets and live view, from the command line or from
 a local web page. One Go binary, standard library only. Developed and checked
 against a GH3; other WiFi Lumix bodies speak the same protocol.
 
-    go build -o lumixctl .
-    ./lumixctl                # web remote at http://127.0.0.1:8080
-    ./lumixctl demo           # same page against a built-in simulated camera
-    ./lumixctl help
+    go install github.com/michaelwinser/lumix-gh3-remote/cmd/lumixctl@latest
+
+    lumixctl                  # web remote at http://127.0.0.1:8080
+    lumixctl demo             # same page against a built-in simulated camera
+    lumixctl help
+
+`go install` puts the binary in `$(go env GOPATH)/bin`; that directory has to
+be on your `PATH`. To build from a checkout instead:
+
+    go build -o lumixctl ./cmd/lumixctl
 
 ## Connecting
 
@@ -99,6 +105,9 @@ it comes from.
   now. lumixctl builds its settings panel from these (`lumix/menu.go`).
 
 ## Status
+
+Everything observed on the GH3 (replies, every setting and value its menu
+lists, what is unsupported) is written up in [docs/GH3.md](docs/GH3.md).
 
 Checked against a GH3 (firmware 2.11) on a home network: connecting, state,
 live view, discovery, reading and writing settings, capture and video start.
