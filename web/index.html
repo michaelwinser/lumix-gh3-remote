@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumix Remote</title>
+<style>
+  :root { --bg:#14171a; --panel:#1e2327; --line:#30373d; --text:#e6e8ea; --dim:#8b949c; --accent:#4da3ff; --red:#e5484d; --ok:#3fb968; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--red); }
+  .dot.on { background:var(--ok); }
+  #conn { color:var(--dim); }
+  #chips { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:2px 10px; color:var(--dim); font-size:12px; }
+  .chip b { color:var(--text); font-weight:500; }
+  .chip.rec { border-color:var(--red); } .chip.rec b { color:var(--red); }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; padding:16px; max-width:1400px; margin:0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:16px; }
+  .panel h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:0 0 10px; font-weight:600; }
+  #view { background:#000; border-radius:8px; overflow:hidden; aspect-ratio:4/3; display:grid; place-items:center; position:relative; }
+  #view img { width:100%; height:100%; object-fit:contain; display:block; }
+  #view .hint { position:absolute; color:var(--dim); text-align:center; padding:24px; max-width:420px; }
+  button { font:inherit; color:var(--text); background:#2a3137; border:1px solid var(--line); border-radius:6px; padding:8px 10px; cursor:pointer; touch-action:none; user-select:none; }
+  button:hover { border-color:#4a545c; }
+  button.held, button:active { background:var(--accent); border-color:var(--accent); color:#04121f; }
+  button.shutter { width:100%; padding:16px; font-size:16px; font-weight:600; background:#e6e8ea; color:#14171a; border:0; }
+  button.shutter.held { background:var(--accent); }
+  button.recording { background:var(--red); border-color:var(--red); color:#fff; }
+  .row { display:grid; gap:8px; grid-auto-flow:column; grid-auto-columns:1fr; margin-top:8px; }
+  .note { color:var(--dim); font-size:12px; margin:6px 0 0; }
+  label.s { display:grid; grid-template-columns:120px 1fr; align-items:center; gap:8px; margin:6px 0; color:var(--dim); }
+  select, input[type=text], input[type=number] { font:inherit; width:100%; min-width:0; background:#14171a; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; }
+  select:disabled, input:disabled { opacity:.45; }
+  #wbk { display:none; grid-template-columns:120px 1fr; gap:8px; align-items:center; color:var(--dim); margin:6px 0; }
+  pre { background:#0d0f11; border:1px solid var(--line); border-radius:6px; padding:8px; margin:8px 0 0; max-height:260px; overflow:auto; white-space:pre-wrap; word-break:break-all; font-size:12px; }
+  #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--red); color:#fff; padding:8px 14px; border-radius:6px; display:none; max-width:90vw; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>Lumix Remote</h1>
+  <span id="conn">connecting…</span>
+  <div id="chips"></div>
+</header>
+<main>
+  <section>
+    <div id="view">
+      <img id="live" alt="">
+      <div class="hint" id="hint">Waiting for live view…</div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h2>Camera console</h2>
+      <form id="rawform" style="display:flex; gap:8px">
+        <input type="text" id="raw" value="mode=getinfo&type=lens" spellcheck="false" aria-label="cam.cgi query">
+        <button type="submit">Send</button>
+      </form>
+      <p class="note">Any cam.cgi request, e.g. <code>mode=getinfo&amp;type=curmenu</code> or <code>mode=getsetting&amp;type=iso</code>.</p>
+      <pre id="out" hidden></pre>
+    </div>
+  </section>
+  <aside>
+    <div class="panel">
+      <h2>Shoot</h2>
+      <button class="shutter" id="shutter">Shutter</button>
+      <p class="note">Click for one frame; hold for burst or bulb.</p>
+      <div class="row">
+        <button data-do="af">Autofocus</button>
+        <button id="rec">Record video</button>
+      </div>
+      <p class="note">On a GH3 a clip runs for the "Video clip length" below and cannot be stopped early from here.</p>
+      <div class="row">
+        <button data-do="recmode">Shooting mode</button>
+        <button data-do="playmode">Playback mode</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Focus <span style="text-transform:none; letter-spacing:0" id="focuspos"></span></h2>
+      <div class="row">
+        <button data-focus="wide" data-fast="1">« Near</button>
+        <button data-focus="wide">‹ Near</button>
+        <button data-focus="tele">Far ›</button>
+        <button data-focus="tele" data-fast="1">Far »</button>
+      </div>
+      <h2 style="margin-top:14px">Zoom</h2>
+      <div class="row">
+        <button data-zoom="wide" data-fast="1">« Wide</button>
+        <button data-zoom="wide">‹ Wide</button>
+        <button data-zoom="tele">Tele ›</button>
+        <button data-zoom="tele" data-fast="1">Tele »</button>
+      </div>
+      <p class="note">Press and hold. Focus needs manual focus mode; zoom needs a power-zoom lens.</p>
+    </div>
+    <div class="panel">
+      <h2>Presets</h2>
+      <div style="display:flex; gap:8px">
+        <select id="presets" aria-label="Preset"></select>
+        <button id="preset-apply">Apply</button>
+      </div>
+      <form id="preset-form" style="display:flex; gap:8px; margin-top:8px">
+        <input type="text" id="preset-name" placeholder="name, e.g. studio" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" required spellcheck="false" aria-label="Preset name">
+        <button type="submit" style="white-space:nowrap">Save current</button>
+      </form>
+      <p class="note" id="preset-note">Saves every setting below under a name; an existing name is overwritten.</p>
+    </div>
+    <div class="panel">
+      <h2>Settings</h2>
+      <div id="settings"></div>
+      <div class="row">
+        <button id="refresh">Reload from camera</button>
+        <button data-do="clock">Sync clock</button>
+      </div>
+    </div>
+  </aside>
+</main>
+<div id="toast" role="alert"></div>
+<script>
+const $ = id => document.getElementById(id);
+let toastTimer;
+function toast(msg) {
+  $('toast').textContent = msg; $('toast').style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').style.display = 'none', 5000);
+}
+async function act(body, quiet) {
+  try {
+    const r = await fetch('/api/action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), keepalive:true});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j.result;
+  } catch (e) { if (!quiet) toast(e.message); return null; }
+}
+
+// Press-and-hold helper: down() on press, up() on release wherever it happens.
+function hold(btn, down, up) {
+  let held = false;
+  const release = () => { if (!held) return; held = false; btn.classList.remove('held'); up(); };
+  btn.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    held = true; btn.classList.add('held'); btn.setPointerCapture(e.pointerId); down();
+  });
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('lostpointercapture', release);
+  window.addEventListener('blur', release);
+}
+
+hold($('shutter'), () => act({do:'capture'}), () => act({do:'capture_cancel'}, true));
+document.querySelectorAll('[data-zoom]').forEach(b =>
+  hold(b, () => act({do:'zoom', dir:b.dataset.zoom, fast:!!b.dataset.fast}), () => act({do:'zoom', dir:'stop'}, true)));
+document.querySelectorAll('[data-focus]').forEach(b => {
+  let timer;
+  const step = async () => {
+    const pos = await act({do:'focus', dir:b.dataset.focus, fast:!!b.dataset.fast});
+    if (pos && pos.length) $('focuspos').textContent = '· ' + pos.slice(0, 2).join(' / ');
+  };
+  hold(b, () => { step(); timer = setInterval(step, 250); }, () => clearInterval(timer));
+});
+document.querySelectorAll('[data-do]').forEach(b => b.addEventListener('click', () => act({do:b.dataset.do})));
+
+let recording = false;
+$('rec').addEventListener('click', async () => {
+  if (await act({do: recording ? 'rec_stop' : 'rec_start'}) !== null) setRecording(!recording);
+});
+function setRecording(on) {
+  recording = on;
+  $('rec').classList.toggle('recording', on);
+  $('rec').textContent = on ? 'Stop recording' : 'Record video';
+}
+
+$('rawform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const res = await act({do:'raw', query:$('raw').value});
+  if (res !== null) { $('out').hidden = false; $('out').textContent = res; }
+});
+
+// Settings: rebuilt from the camera each time, since what can be changed
+// depends on the mode dial, lens and other settings.
+let building = false;
+async function loadSettings() {
+  if (building) return true;
+  building = true;
+  try {
+    const r = await fetch('/api/settings');
+    if (!r.ok) return false;
+    renderSettings(await r.json());
+    return true;
+  } catch { return false; }
+  finally { building = false; }
+}
+function renderSettings(list) {
+  const box = $('settings'); box.replaceChildren();
+  for (const s of list) {
+    if (s.error && !s.options.length) continue; // this camera does not have it
+    const lab = document.createElement('label'); lab.className = 's'; lab.textContent = s.label;
+    let ctl;
+    if (!s.options.length) {
+      ctl = document.createElement('input'); ctl.type = 'text'; ctl.value = s.value;
+    } else {
+      ctl = document.createElement('select');
+      const word = s.value.split(' ')[0];
+      let match = s.options.find(o => o.value === s.value) || s.options.find(o => o.value === word);
+      if (!match && s.value) ctl.add(new Option(s.value, s.value));
+      if (!s.value) ctl.add(new Option('—', ''));
+      for (const o of s.options) { const op = new Option(o.label, o.value); op.disabled = !o.enabled; ctl.add(op); }
+      ctl.value = match ? match.value : s.value;
+    }
+    ctl.id = 'set-' + s.type; ctl.disabled = !s.enabled;
+    if (!s.enabled) lab.title = 'The camera does not allow changing this right now (mode dial, lens or another setting).';
+    ctl.addEventListener('change', () => applySetting(s.type));
+    lab.append(ctl); box.append(lab);
+    if (s.type === 'whitebalance') {
+      const k = document.createElement('label'); k.id = 'wbk';
+      k.innerHTML = 'Kelvin <input type="number" id="kelvin" min="2500" max="10000" step="100" value="5500">';
+      const parts = s.value.split(' ');
+      if (parts[0] === 'color_temp') { k.style.display = 'grid'; if (parts[1]) k.querySelector('input').value = parts[1]; }
+      k.querySelector('input').addEventListener('change', () => applySetting('whitebalance'));
+      box.append(k);
+    }
+  }
+}
+async function applySetting(type) {
+  const ctl = $('set-' + type);
+  if (!ctl.value) return;
+  const [value, ...rest] = ctl.value.trim().split(' ');
+  const body = {do:'set', type, value, value2: rest.join(' ')};
+  if (type === 'whitebalance' && value === 'color_temp') body.value2 = $('kelvin').value;
+  await act(body);
+  loadSettings(); // show what the camera now has, and what it now allows
+}
+$('refresh').addEventListener('click', loadSettings);
+
+// Presets
+async function loadPresets(select) {
+  let names = [];
+  try { names = await (await fetch('/api/presets')).json(); } catch {}
+  const sel = $('presets'), keep = select || sel.value;
+  sel.replaceChildren();
+  if (!names.length) sel.add(new Option('no presets saved', ''));
+  for (const n of names) sel.add(new Option(n, n));
+  if (names.includes(keep)) sel.value = keep;
+  sel.disabled = $('preset-apply').disabled = !names.length;
+}
+$('preset-apply').addEventListener('click', async () => {
+  const name = $('presets').value;
+  const res = await act({do:'preset_apply', name});
+  if (res === null) return;
+  const refused = res.refused || [];
+  $('preset-note').textContent = refused.length
+    ? 'Applied "' + name + '", but the camera refused: ' + refused.join('; ')
+    : 'Applied "' + name + '".';
+  loadSettings();
+});
+$('preset-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('preset-name').value.trim();
+  if (await act({do:'preset_save', name}) === null) return;
+  $('preset-note').textContent = 'Saved "' + name + '".';
+  $('preset-name').value = '';
+  loadPresets(name);
+});
+loadPresets();
+
+// Status
+const chipNames = {batt:'Battery', cammode:'Mode', remaincapacity:'Shots left', video_remaincapacity:'Video left (s)', sdcardstatus:'Card', rec:'Rec', temperature:'Temp', version:'Firmware'};
+let wasConnected = false;
+async function poll() {
+  let st;
+  try { st = await (await fetch('/api/status')).json(); }
+  catch { st = {connected:false, error:'lumixctl is not running'}; }
+  $('dot').classList.toggle('on', !!st.connected);
+  $('conn').textContent = st.connected ? (st.model || 'camera') + ' at ' + st.host
+    : (st.error ? 'Not connected: ' + st.error : 'Connecting to ' + st.host + '…');
+  const chips = $('chips'); chips.replaceChildren();
+  for (const [k, label] of Object.entries(chipNames)) {
+    const v = st.state && st.state[k];
+    if (v === undefined || v === '') continue;
+    const c = document.createElement('span'); c.className = 'chip' + (k === 'rec' && v === 'on' ? ' rec' : '');
+    const b = document.createElement('b'); b.textContent = v;
+    c.append(label + ' ', b); chips.append(c);
+  }
+  if (st.state && st.state.rec) setRecording(st.state.rec === 'on');
+  if (st.streamError) $('hint').textContent = 'Live view unavailable: ' + st.streamError;
+  if (st.connected && !wasConnected) wasConnected = await loadSettings();
+  if (!st.connected) wasConnected = false;
+}
+
+const live = $('live');
+live.addEventListener('load', () => $('hint').hidden = true);
+live.addEventListener('error', () => { $('hint').hidden = false; setTimeout(() => live.src = '/live.mjpg?' + Date.now(), 2000); });
+live.src = '/live.mjpg';
+
+poll(); setInterval(poll, 3000);
+</script>
+</body>
+</html>
