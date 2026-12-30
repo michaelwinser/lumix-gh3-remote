@@ -384,6 +384,25 @@ Two-part values: the second word is `value2`.
 - Polling `getstate` every few seconds keeps it running.
 - `liveviewsize` selects `vga` or `qvga`.
 
+## HDMI output and remote control
+
+The two cannot be used together.
+
+- With the camera joined to WiFi but no request sent yet, HDMI output works.
+- The first `cam.cgi` request of any kind, even `mode=getstate`, switches the
+  camera into remote control and HDMI output goes blank at once.
+- It stays blank after the client stops: stopping the live view stream
+  (`stopstream`), sending nothing further, `camcmd` `playmode` and `recmode`
+  all leave it off. `recmode` brings the preview back on the camera's own
+  screen, but not on HDMI.
+- No command is known that leaves remote control while staying connected.
+  Ending the WiFi connection on the camera is the way back.
+- Nothing in the menu saves or recalls the custom modes (C1 to C3) or reads
+  the mode dial, so on-camera presets cannot be managed over WiFi.
+
+For an HDMI workflow, set the camera up over WiFi (or keep the setup in a
+custom mode), then end the WiFi connection before using the HDMI feed.
+
 ## Not tested
 
 One-shot autofocus, manual focus steps (`camctrl`/`focus`), touch AF, power

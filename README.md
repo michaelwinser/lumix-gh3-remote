@@ -65,6 +65,13 @@ list can be set by their raw name: `lumixctl set <type> <value>`.
     lumixctl probe -dump DIR       save the camera's raw replies
     lumixctl -v <command>          log every request and reply
 
+## HDMI
+
+On the GH3, HDMI output goes blank as soon as lumixctl sends its first request
+and stays off until the WiFi connection is ended on the camera. Remote control
+and an HDMI feed cannot be used at the same time; see
+[docs/GH3.md](docs/GH3.md#hdmi-output-and-remote-control).
+
 ## Presets
 
 A preset is a snapshot of the camera's settings that can be applied later.
